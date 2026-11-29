@@ -1,7 +1,7 @@
 // ========================================
-// SERVICE WORKER - MyBikeGestor v4.1
+// SERVICE WORKER - MyBikeGestor v5
 // ========================================
-const CACHE_NAME = 'mybikegestor-v5';
+const CACHE_NAME = 'mybikegestor-v6';
 const ASSETS_TO_CACHE = [
     './manifest.json',
     './logo.png'
@@ -54,6 +54,25 @@ self.addEventListener('fetch', event => {
                 // Sin red: servir desde caché como fallback
                 return caches.match(event.request) || caches.match('./index.html');
             })
+        );
+        return;
+    }
+
+    // Imágenes: se sirven de caché al instante y se actualizan en segundo plano,
+    // así una foto cambiada con el mismo nombre se refresca en la siguiente visita
+    if (/\.(jpg|jpeg|png|webp)$/i.test(url.pathname)) {
+        event.respondWith(
+            caches.open(CACHE_NAME).then(cache =>
+                cache.match(event.request).then(cached => {
+                    const red = fetch(event.request).then(response => {
+                        if (response && response.status === 200 && response.type !== 'opaque') {
+                            cache.put(event.request, response.clone());
+                        }
+                        return response;
+                    }).catch(() => cached);
+                    return cached || red;
+                })
+            )
         );
         return;
     }
