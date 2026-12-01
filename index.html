@@ -5035,8 +5035,7 @@ MyBikeGestor`
                                     <div class="bici-marca-modelo"><strong>${bici.marca}</strong> <span>${bici.modelo}</span></div>
                                 </div>
                                 <div style="display:flex;gap:6px;align-items:center;">
-                                    ${bici.esElectrica ? '<span class="badge-electrica" title="Bici eléctrica"><i class="ti ti-bolt"></i></span>' : ''}
-                                    <span class="badge" style="${badgeStyle} cursor:pointer;" title="${badgeTitle}" ${badgeClick}>${bici.disciplina}</span>
+                                    <span class="badge" style="${badgeStyle} cursor:pointer; display:inline-flex; align-items:center; justify-content:center; min-width:96px; box-sizing:border-box;" title="${badgeTitle}" ${badgeClick}>${bici.esElectrica ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="#2A1212" stroke="#2A1212" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:3px;" aria-label="Eléctrica"><path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11"/></svg>' : ''}${bici.disciplina}</span>
                                 </div>
                             </div>
                             <div style="display:flex;justify-content:space-between;align-items:center;">
