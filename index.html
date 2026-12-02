@@ -893,7 +893,7 @@
             width: 100%; padding: 12px; border: none; background: none;
             text-align: left; cursor: pointer; border-radius: 5px;
             transition: background 0.3s; display: flex; align-items: center;
-            gap: 10px; font-size: 1em;
+            gap: 10px; font-size: 1em; color: white;
         }
         .photo-option-btn:hover { background: var(--light-gray); }
 
@@ -2400,6 +2400,14 @@
          MODAL: AÑADIR KILÓMETROS
     ======================================== -->
     <!-- Modal foto bici -->
+    <div id="modal-opciones-foto-bici" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:9998; align-items:flex-end; justify-content:center;" onclick="cerrarOpcionesFotoBici()">
+        <div style="background:#2D2D2D; width:100%; max-width:420px; border-radius:16px 16px 0 0; padding:14px 14px 24px;" onclick="event.stopPropagation()">
+            <div style="color:white; font-weight:600; text-align:center; margin-bottom:8px;">Foto de la bici</div>
+            <button class="photo-option-btn" onclick="seleccionarFuenteFotoBici('camera')"><i class="ti ti-camera"></i> Tomar foto</button>
+            <button class="photo-option-btn" onclick="seleccionarFuenteFotoBici('gallery')"><i class="ti ti-photo"></i> Elegir de galería</button>
+            <button class="photo-option-btn" id="opcion-foto-bici-quitar" onclick="cerrarOpcionesFotoBici(); eliminarFotoBiciPersonalizada()" style="color:var(--danger)"><i class="ti ti-trash"></i> Volver a foto genérica</button>
+        </div>
+    </div>
     <div id="modal-foto-bici" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.92); z-index:9999; flex-direction:column; align-items:center; justify-content:center;">
         <div style="width:100%; max-width:430px; padding:20px;">
             <div style="color:white; font-size:1.1em; font-weight:600; margin-bottom:16px; text-align:center;">Ajustar foto</div>
@@ -5040,7 +5048,10 @@ MyBikeGestor`
                             </div>
                             <div style="display:flex;justify-content:space-between;align-items:center;">
                                 <strong style="color:white;font-size:1.15em;">${bici.kmTotales || 0} km</strong>
-                                <button class="btn" style="width:auto;padding:8px 18px;background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.4);border-radius:8px;backdrop-filter:blur(4px);" onclick="abrirTaller('${bici.id}')">Abrir</button>
+                                <div style="display:flex;gap:8px;align-items:center;">
+                                    <button class="btn" style="width:auto;padding:8px 12px;background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.4);border-radius:8px;backdrop-filter:blur(4px);" onclick="cambiarFotoBiciDesdeGaraje('${bici.id}')" title="Cambiar foto" aria-label="Cambiar foto"><i class="ti ti-camera"></i></button>
+                                    <button class="btn" style="width:auto;padding:8px 18px;background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.4);border-radius:8px;backdrop-filter:blur(4px);" onclick="abrirTaller('${bici.id}')">Abrir</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -5414,7 +5425,29 @@ MyBikeGestor`
         let _fotoBiciFile = null;
 
         function cambiarFotoBici() {
-            document.getElementById('input-foto-bici').click();
+            // Menú de opciones (igual que la foto de perfil): tomar foto / galería / quitar
+            const quitar = document.getElementById('opcion-foto-bici-quitar');
+            if (quitar) quitar.style.display = (biciActual && biciActual.fotoBici) ? '' : 'none';
+            document.getElementById('modal-opciones-foto-bici').style.display = 'flex';
+        }
+
+        function cerrarOpcionesFotoBici() {
+            document.getElementById('modal-opciones-foto-bici').style.display = 'none';
+        }
+
+        function seleccionarFuenteFotoBici(source) {
+            const input = document.getElementById('input-foto-bici');
+            source === 'camera' ? input.setAttribute('capture', 'environment') : input.removeAttribute('capture');
+            cerrarOpcionesFotoBici();
+            input.click();
+        }
+
+        // Cambiar la foto directamente desde la tarjeta del Garaje
+        function cambiarFotoBiciDesdeGaraje(biciId) {
+            const bici = datosUsuario.garaje.find(b => b.id === biciId);
+            if (!bici) return;
+            biciActual = bici;
+            cambiarFotoBici();
         }
 
         function cerrarModalFotoBici() {
