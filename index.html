@@ -4048,19 +4048,25 @@
         // Formatear fecha de YYYY-MM-DD a DD/MM/YYYY
         // Calcula los km reales de uso de un componente teniendo en cuenta
         // si fue instalado antes de la fecha de compra de la bici (componente reutilizado)
-        function calcularKmComponente(kmInstalacion, fechaInstalacion, bici) {
+        function calcularKmComponente(kmInstalacion, fechaInstalacion, bici, kmPrevios) {
             const kmBici = bici.kmTotales || 0;
             const kmInst = kmInstalacion || 0;
+            const prev = kmPrevios || 0; // km que ya traía la pieza (p. ej. montada desde el cajón)
             if (fechaInstalacion && bici.fechaCompra) {
                 const fechaInst = new Date(fechaInstalacion);
                 const fechaCompra = new Date(bici.fechaCompra);
                 if (fechaInst < fechaCompra) {
                     // Componente reutilizado: km instalación son los previos + todos los de la bici
-                    return kmInst + kmBici;
+                    return kmInst + kmBici + prev;
                 }
             }
             // Comportamiento normal
-            return Math.max(0, kmBici - kmInst);
+            return Math.max(0, kmBici - kmInst) + prev;
+        }
+
+        // Km previos de una subpieza: los suyos si tiene km de instalación propios, si no los del componente
+        function kmPreviosSub(sub, comp) {
+            return sub && sub.kmInstalacion ? (sub.kmAcumuladosPrevios || 0) : ((comp && comp.kmAcumuladosPrevios) || 0);
         }
 
         function formatearFecha(fechaISO) {
@@ -4984,7 +4990,7 @@ MyBikeGestor`
                     for (const seccion of secciones.filter(s => s !== 'Ruedas')) {
                         const comps = (bici.componentesV2 && bici.componentesV2[seccion]) || [];
                         for (const comp of comps) {
-                            const check = (tipo, nombreCompleto, kmInst) => {
+                            const check = (tipo, nombreCompleto, kmInst, kmPrev) => {
                                 const sust = (bici.historial || []).filter(r =>
                                     r.tipo === 'Sustitución' &&
                                     (r.componente || r.pieza || '').toLowerCase().includes((nombreCompleto || tipo).toLowerCase()) &&
@@ -4992,17 +4998,17 @@ MyBikeGestor`
                                 );
                                 if (!sust.length) return false;
                                 const media = sust.reduce((s, r) => s + r.duracionKm, 0) / sust.length;
-                                const kmComp = calcularKmComponente(kmInst, comp.fechaInstalacion, bici); return kmComp / media >= umbral;
+                                const kmComp = calcularKmComponente(kmInst, comp.fechaInstalacion, bici, kmPrev); return kmComp / media >= umbral;
                             };
                             const esPospuesta = (nombreCompleto) => {
                                 const pospuestas = bici.alertasPospuestas || {};
                                 const hasta = pospuestas[nombreCompleto];
                                 return hasta && new Date(hasta) > new Date();
                             };
-                            if (COMPONENTES_DESGASTE.includes(comp.tipo) && check(comp.tipo, null, comp.kmInstalacion) && !esPospuesta(comp.tipo)) return true;
+                            if (COMPONENTES_DESGASTE.includes(comp.tipo) && check(comp.tipo, null, comp.kmInstalacion, comp.kmAcumuladosPrevios) && !esPospuesta(comp.tipo)) return true;
                             if (comp.subpiezas) for (const sub of Object.values(comp.subpiezas)) {
                                 const nombreCompleto = `${comp.tipo} - ${sub.tipo}`;
-                                if (COMPONENTES_DESGASTE.includes(sub.tipo) && check(sub.tipo, nombreCompleto, sub.kmInstalacion || comp.kmInstalacion) && !esPospuesta(nombreCompleto)) return true;
+                                if (COMPONENTES_DESGASTE.includes(sub.tipo) && check(sub.tipo, nombreCompleto, sub.kmInstalacion || comp.kmInstalacion, kmPreviosSub(sub, comp)) && !esPospuesta(nombreCompleto)) return true;
                             }
                         }
                     }
@@ -6817,7 +6823,7 @@ MyBikeGestor`
                     if (COMPONENTES_DESGASTE.includes(comp.tipo)) {
                         const vidaMedia = calcularVidaMedia(comp.tipo);
                         if (vidaMedia) {
-                            const kmComp = calcularKmComponente(comp.kmInstalacion, comp.fechaInstalacion, biciActual);
+                            const kmComp = calcularKmComponente(comp.kmInstalacion, comp.fechaInstalacion, biciActual, comp.kmAcumuladosPrevios);
                             const porcentaje = kmComp / vidaMedia;
                             if (porcentaje >= umbral) {
                                 alertas.push({
@@ -6837,7 +6843,7 @@ MyBikeGestor`
                         const nombreCompleto = `${comp.tipo} - ${sub.tipo}`;
                         const vidaSub = calcularVidaMedia(sub.tipo, nombreCompleto);
                         if (!vidaSub) return;
-                        const kmSub = calcularKmComponente(sub.kmInstalacion || comp.kmInstalacion, sub.fechaInstalacion || comp.fechaInstalacion, biciActual);
+                        const kmSub = calcularKmComponente(sub.kmInstalacion || comp.kmInstalacion, sub.fechaInstalacion || comp.fechaInstalacion, biciActual, kmPreviosSub(sub, comp));
                         const pctSub = kmSub / vidaSub;
                         if (pctSub >= umbral) {
                             alertas.push({
@@ -7261,7 +7267,7 @@ MyBikeGestor`
                     card.onclick = () => mostrarNotificacion('Edita el ciclocomputador desde tu Perfil', 'info');
                 } else {
                     card.onclick = () => abrirDetalleComponente(comp);
-                    const kmUso = calcularKmComponente(comp.kmInstalacion, comp.fechaInstalacion, biciActual);
+                    const kmUso = calcularKmComponente(comp.kmInstalacion, comp.fechaInstalacion, biciActual, comp.kmAcumuladosPrevios);
                     const diasUso = comp.fechaInstalacion ? Math.floor((new Date() - new Date(comp.fechaInstalacion)) / (1000*60*60*24)) : 0;
                     const candFoto = candidatasFotoComponente(comp.tipo, undefined, varianteFotoComp(comp));
                     const fotoPieza = candFoto.length ? candFoto[0] : null;
@@ -7377,7 +7383,7 @@ MyBikeGestor`
             document.getElementById('detalle-comp-peso').textContent = comp.peso ? `${comp.peso}g` : '-';
             document.getElementById('detalle-comp-km').textContent = comp.kmInstalacion || '0';
             
-            const kmUso = calcularKmComponente(comp.kmInstalacion, comp.fechaInstalacion, biciActual);
+            const kmUso = calcularKmComponente(comp.kmInstalacion, comp.fechaInstalacion, biciActual, comp.kmAcumuladosPrevios);
             document.getElementById('detalle-comp-km-uso').textContent = `${kmUso} km`;
             
             document.getElementById('detalle-comp-fecha').textContent = formatearFecha(comp.fechaInstalacion);
@@ -7451,7 +7457,7 @@ MyBikeGestor`
                     // Para Pila el cálculo es siempre simple (km bici - km instalación pila)
                     const kmUso = tipo === 'Pila'
                         ? Math.max(0, (biciActual.kmTotales || 0) - (sub.kmInstalacion || 0))
-                        : calcularKmComponente(sub.kmInstalacion || componenteActual.kmInstalacion, sub.fechaInstalacion || componenteActual.fechaInstalacion, biciActual);
+                        : calcularKmComponente(sub.kmInstalacion || componenteActual.kmInstalacion, sub.fechaInstalacion || componenteActual.fechaInstalacion, biciActual, kmPreviosSub(sub, componenteActual));
                     let extraInfo = '';
                     if (tipo === 'Medidor de Potencia' && sub.pila && sub.pila.tipo) {
                         const kmPila = (biciActual.kmTotales || 0) - (sub.pila.km || 0);
@@ -7982,7 +7988,7 @@ MyBikeGestor`
             document.getElementById('sustituir-componente-viejo').textContent = `${componenteActual.marca} ${componenteActual.modelo}`;
             document.getElementById('sustituir-km-instalacion').textContent = componenteActual.kmInstalacion || '0';
             document.getElementById('sustituir-km-actual').textContent = biciActual.kmTotales || '0';
-            const durKm = (biciActual.kmTotales || 0) - (componenteActual.kmInstalacion || 0);
+            const durKm = (biciActual.kmTotales || 0) - (componenteActual.kmInstalacion || 0) + (componenteActual.kmAcumuladosPrevios || 0);
             document.getElementById('sustituir-duracion-km').textContent = durKm;
             
             // Pre-rellenar con datos del viejo
@@ -8129,7 +8135,7 @@ MyBikeGestor`
             const compRef = biciActual.componentesV2[seccionActual][compIndex];
 
             const kmViejo = compRef.kmInstalacion || 0;
-            const durKm = kmSustitucion - kmViejo;
+            const durKm = kmSustitucion - kmViejo + (compRef.kmAcumuladosPrevios || 0);
             const diasUso = compRef.fechaInstalacion ? Math.floor((new Date(fecha) - new Date(compRef.fechaInstalacion)) / 86400000) : 0;
 
             // Siempre añadir al historial
@@ -8156,6 +8162,7 @@ MyBikeGestor`
                     precio: compRef.precio || 0,
                     fechaInstalacion: compRef.fechaInstalacion || '',
                     kmInstalacion: compRef.kmInstalacion || 0,
+                    kmAcumuladosPrevios: compRef.kmAcumuladosPrevios || 0,
                     subpiezas: compRef.subpiezas || {},
                     seccion: seccionActual || '',
                     fechaRetiro: new Date().toISOString(),
@@ -8193,7 +8200,7 @@ MyBikeGestor`
             if (desdeСajon) {
                 const piezaCajon = (biciActual.cajonPiezas || []).find(p => p.id === piezaCajonId);
                 if (piezaCajon) {
-                    compRef.kmAcumuladosPrevios = (piezaCajon.kmAlRetirar || 0) - (piezaCajon.kmInstalacion || 0);
+                    compRef.kmAcumuladosPrevios = kmPiezaCajon(piezaCajon);
                 }
                 biciActual.cajonPiezas = biciActual.cajonPiezas.filter(p => p.id !== piezaCajonId);
             } else {
@@ -8541,7 +8548,7 @@ MyBikeGestor`
         function kmPiezaCajon(pieza) {
             return Math.max(0, pieza.manual && pieza.kmAcumulados != null
                 ? pieza.kmAcumulados
-                : (pieza.kmAlRetirar || 0) - (pieza.kmInstalacion || 0));
+                : (pieza.kmAlRetirar || 0) - (pieza.kmInstalacion || 0) + (pieza.kmAcumuladosPrevios || 0));
         }
 
         function crearTarjetaCajon(pieza) {
@@ -8618,6 +8625,10 @@ MyBikeGestor`
                         id: Date.now().toString() + '1',
                         fechaInstalacion: new Date().toISOString().split('T')[0],
                         kmInstalacion: biciActual.kmTotales || 0,
+                        kmAcumuladosPrevios: kmPiezaCajon(pieza),
+                        manual: undefined,
+                        kmAcumulados: undefined,
+                        fechaEntrada: undefined,
                         fechaRetiro: undefined,
                         kmAlRetirar: undefined,
                         diasUso: undefined,
