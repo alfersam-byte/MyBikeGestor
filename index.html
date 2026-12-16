@@ -5027,7 +5027,7 @@ MyBikeGestor`
                         ? `background:#f0a500; color:white;`
                         : `background:#27ae60; color:white;`;
                 const badgeTitle = hayAlertas ? 'Hay alertas de sustitución' : hayPospuestas ? 'Alertas pospuestas' : 'Sin alertas de sustitución';
-                const badgeClick = (hayAlertas || hayPospuestas) ? `onclick="abrirTaller('${bici.id}', true)"` : `title="${badgeTitle}"`;
+                const badgeClick = (hayAlertas || hayPospuestas) ? `onclick="event.stopPropagation(); abrirTaller('${bici.id}', true)"` : `title="${badgeTitle}"`;
 
                 // Foto de fondo según disciplina + esElectrica
                 const bgStyle = bici.fotoBici
@@ -5037,7 +5037,8 @@ MyBikeGestor`
 
                 const card = document.createElement('div');
                 card.className = 'card';
-                card.style.cssText = 'overflow:hidden; padding:0; border-left:none;';
+                card.style.cssText = 'overflow:hidden; padding:0; border-left:none; cursor:pointer;';
+                card.onclick = () => abrirTaller(bici.id);
                 card.innerHTML = `
                     <div style="position:relative; ${bgStyle} min-height:90px;">
                         <div style="position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 18px,rgba(46,204,113,0.03) 18px,rgba(46,204,113,0.03) 19px);"></div>
@@ -5055,8 +5056,7 @@ MyBikeGestor`
                             <div style="display:flex;justify-content:space-between;align-items:center;">
                                 <strong style="color:white;font-size:1.15em;">${bici.kmTotales || 0} km</strong>
                                 <div style="display:flex;gap:8px;align-items:center;">
-                                    <button class="btn" style="width:auto;padding:8px 12px;background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.4);border-radius:8px;backdrop-filter:blur(4px);" onclick="cambiarFotoBiciDesdeGaraje('${bici.id}')" title="Cambiar foto" aria-label="Cambiar foto"><i class="ti ti-camera"></i></button>
-                                    <button class="btn" style="width:auto;padding:8px 18px;background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.4);border-radius:8px;backdrop-filter:blur(4px);" onclick="abrirTaller('${bici.id}')">Abrir</button>
+                                    <button class="btn" style="width:auto;padding:8px 12px;background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.4);border-radius:8px;backdrop-filter:blur(4px);" onclick="event.stopPropagation(); cambiarFotoBiciDesdeGaraje('${bici.id}')" title="Cambiar foto" aria-label="Cambiar foto"><i class="ti ti-camera"></i></button>
                                 </div>
                             </div>
                         </div>
