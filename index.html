@@ -567,6 +567,7 @@
         .chip.activo { background: var(--primary); border-color: var(--primary); color: #1a1a1a; font-weight: 700; }
         .chip.activo .ti { color: #1a1a1a; }
         /* v5: foto de cada componente: miniatura en la lista y fondo en la tarjeta de detalle */
+        .btn-foto-comp { position:absolute; top:12px; right:12px; z-index:2; width:34px; height:34px; border-radius:50%; border:none; background:rgba(0,0,0,0.45); color:white; font-size:17px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
         .comp-thumb { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; flex-shrink: 0; background: #1e1e1e; }
         .comp-fila { display: flex; align-items: center; gap: 12px; min-width: 0; }
         .card.con-foto-fondo { background-size: cover; background-position: center; position: relative; }
@@ -2124,7 +2125,8 @@
             </div>
 
             <!-- Datos del componente -->
-            <div class="card" id="detalle-comp-card">
+            <div class="card" id="detalle-comp-card" style="position:relative;">
+                <button class="btn-foto-comp" onclick="cambiarFotoComponente()" title="Cambiar foto" aria-label="Cambiar foto"><i class="ti ti-camera"></i></button>
                 <div class="card-title nombre-comp" id="detalle-comp-nombre">-</div>
                 <div style="margin-top: 15px;">
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.9em;">
@@ -2402,17 +2404,17 @@
     <!-- Modal foto bici -->
     <div id="modal-opciones-foto-bici" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:9998; align-items:flex-end; justify-content:center;" onclick="cerrarOpcionesFotoBici()">
         <div style="background:#2D2D2D; width:100%; max-width:420px; border-radius:16px 16px 0 0; padding:14px 14px 24px;" onclick="event.stopPropagation()">
-            <div style="color:white; font-weight:600; text-align:center; margin-bottom:8px;">Foto de la bici</div>
+            <div id="titulo-opciones-foto" style="color:white; font-weight:600; text-align:center; margin-bottom:8px;">Foto de la bici</div>
             <button class="photo-option-btn" onclick="seleccionarFuenteFotoBici('camera')"><i class="ti ti-camera"></i> Tomar foto</button>
             <button class="photo-option-btn" onclick="seleccionarFuenteFotoBici('gallery')"><i class="ti ti-photo"></i> Elegir de galería</button>
-            <button class="photo-option-btn" id="opcion-foto-bici-quitar" onclick="cerrarOpcionesFotoBici(); eliminarFotoBiciPersonalizada()" style="color:var(--danger)"><i class="ti ti-trash"></i> Volver a foto genérica</button>
+            <button class="photo-option-btn" id="opcion-foto-bici-quitar" onclick="quitarFotoSegunDestino()" style="color:var(--danger)"><i class="ti ti-trash"></i> Volver a foto genérica</button>
         </div>
     </div>
     <div id="modal-foto-bici" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.92); z-index:9999; flex-direction:column; align-items:center; justify-content:center;">
         <div style="width:100%; max-width:430px; padding:20px;">
             <div style="color:white; font-size:1.1em; font-weight:600; margin-bottom:16px; text-align:center;">Ajustar foto</div>
             <!-- Contenedor de recorte -->
-            <div style="position:relative; width:100%; height:200px; overflow:hidden; border-radius:12px; background:#111; margin-bottom:12px;">
+            <div id="foto-bici-crop-cont" style="position:relative; width:100%; height:200px; overflow:hidden; border-radius:12px; background:#111; margin-bottom:12px;">
                 <img id="foto-bici-crop-img" src="" style="position:absolute; cursor:grab; user-select:none; touch-action:none;" draggable="false">
             </div>
             <!-- Controles -->
@@ -2425,7 +2427,7 @@
                 <button onclick="guardarFotoBiciModal()" style="background:#2ECC71; color:white; border:none; padding:12px; border-radius:8px; font-weight:600; font-size:0.95em; cursor:pointer;">Guardar</button>
                 <button onclick="cerrarModalFotoBici()" style="background:rgba(255,255,255,0.15); color:white; border:none; padding:12px; border-radius:8px; font-weight:600; font-size:0.95em; cursor:pointer;">Cancelar</button>
             </div>
-            <button onclick="eliminarFotoBiciPersonalizada()" style="width:100%; background:rgba(220,50,50,0.3); color:#ff6b6b; border:1px solid rgba(220,50,50,0.5); padding:10px; border-radius:8px; font-size:0.9em; cursor:pointer;"><i class="ti ti-trash"></i> Volver a foto genérica</button>
+            <button id="btn-foto-crop-quitar" onclick="eliminarFotoBiciPersonalizada()" style="width:100%; background:rgba(220,50,50,0.3); color:#ff6b6b; border:1px solid rgba(220,50,50,0.5); padding:10px; border-radius:8px; font-size:0.9em; cursor:pointer;"><i class="ti ti-trash"></i> Volver a foto genérica</button>
         </div>
     </div>
 
@@ -5093,6 +5095,7 @@ MyBikeGestor`
                 () => {
                     const index = datosUsuario.garaje.findIndex(b => b.id === biciId);
                     if (index !== -1) {
+                        borrarFotosDeBici(datosUsuario.garaje[index]);
                         datosUsuario.garaje.splice(index, 1);
                         guardarDatosUsuario();
                         mostrarNotificacion(`"${bici.alias}" eliminada correctamente`, 'exito');
@@ -5429,9 +5432,13 @@ MyBikeGestor`
         // ── Foto bici ──────────────────────────────────────────
         let _fotoBiciCropState = { x: 0, y: 0, scale: 1, dragging: false, startX: 0, startY: 0, lastX: 0, lastY: 0 };
         let _fotoBiciFile = null;
+        let _fotoCropDestino = 'bici';   // 'bici' o 'comp': a qué se aplica la foto que se está recortando
 
         function cambiarFotoBici() {
             // Menú de opciones (igual que la foto de perfil): tomar foto / galería / quitar
+            _fotoCropDestino = 'bici';
+            const tit = document.getElementById('titulo-opciones-foto');
+            if (tit) tit.textContent = 'Foto de la bici';
             const quitar = document.getElementById('opcion-foto-bici-quitar');
             if (quitar) quitar.style.display = (biciActual && biciActual.fotoBici) ? '' : 'none';
             document.getElementById('modal-opciones-foto-bici').style.display = 'flex';
@@ -5464,6 +5471,10 @@ MyBikeGestor`
 
         function abrirModalFotoBici(file) {
             _fotoBiciFile = file;
+            const contCrop = document.getElementById('foto-bici-crop-cont');
+            if (contCrop) contCrop.style.height = _fotoCropDestino === 'comp' ? '260px' : '200px';
+            const btnQuitarCrop = document.getElementById('btn-foto-crop-quitar');
+            if (btnQuitarCrop) btnQuitarCrop.style.display = _fotoCropDestino === 'comp' ? 'none' : '';
             const state = _fotoBiciCropState;
             state.x = 0; state.y = 0; state.scale = 1;
 
@@ -5516,6 +5527,7 @@ MyBikeGestor`
         }
 
         async function guardarFotoBiciModal() {
+            if (_fotoCropDestino === 'comp') return guardarFotoCompModal();
             if (!_fotoBiciFile || !biciActual) return;
             const fileToUpload = _fotoBiciFile;
             const state = { ..._fotoBiciCropState };
@@ -5576,6 +5588,128 @@ MyBikeGestor`
                         cargarGaraje();
                         mostrarNotificacion('Foto eliminada', 'exito');
                     } catch(e) { mostrarNotificacion('Error al eliminar', 'error'); }
+                }
+            );
+        }
+
+
+        // ── Foto propia de un componente ───────────────────────
+        // La foto se guarda en Storage (component-photos/{uid}/...) y su URL y ruta en el propio componente
+        // (fotoPropia / fotoPropiaPath). Viaja con la pieza al cajón y se borra al eliminarla.
+        function borrarFotoStorage(ruta) {
+            if (!ruta) return;
+            try { storage.ref().child(ruta).delete().catch(() => {}); } catch (e) { /* sin foto que borrar */ }
+        }
+
+        function borrarFotosDeBici(bici) {
+            if (!bici) return;
+            Object.values(bici.componentesV2 || {}).forEach(lista => (lista || []).forEach(c => borrarFotoStorage(c && c.fotoPropiaPath)));
+            (bici.cajonPiezas || []).forEach(p => borrarFotoStorage(p && p.fotoPropiaPath));
+            if (bici.fotoBici && usuarioActual) borrarFotoStorage(`bike-photos/${usuarioActual.uid}/${bici.id}`);
+        }
+
+        // Referencia real del componente abierto dentro de biciActual (para que los cambios se guarden)
+        function refComponenteActual() {
+            if (!componenteActual || !biciActual) return null;
+            const lista = (biciActual.componentesV2 && biciActual.componentesV2[seccionActual]) || [];
+            return lista.find(c => c.id === componenteActual.id) || componenteActual;
+        }
+
+        function cambiarFotoComponente() {
+            if (!componenteActual || !biciActual) return;
+            _fotoCropDestino = 'comp';
+            const tit = document.getElementById('titulo-opciones-foto');
+            if (tit) tit.textContent = 'Foto del componente';
+            const quitar = document.getElementById('opcion-foto-bici-quitar');
+            if (quitar) quitar.style.display = (refComponenteActual() || {}).fotoPropia ? '' : 'none';
+            document.getElementById('modal-opciones-foto-bici').style.display = 'flex';
+        }
+
+        function quitarFotoSegunDestino() {
+            cerrarOpcionesFotoBici();
+            if (_fotoCropDestino === 'comp') eliminarFotoComponente();
+            else eliminarFotoBiciPersonalizada();
+        }
+
+        // Fotos candidatas de un componente: primero la propia (si la hay) y luego las genéricas
+        function candidatasFotoCompConPropia(comp) {
+            const gen = candidatasFotoComponente(comp.tipo, undefined, varianteFotoComp(comp));
+            return comp.fotoPropia ? [comp.fotoPropia, ...gen] : gen;
+        }
+
+        function refrescarFotoDetalleComp(comp) {
+            const cardDet = document.getElementById('detalle-comp-card');
+            if (!cardDet) return;
+            cardDet.classList.remove('con-foto-fondo');
+            cardDet.style.backgroundImage = '';
+            probarFotosComponente(candidatasFotoCompConPropia(comp), ruta => {
+                if (componenteActual !== comp) return;
+                cardDet.style.backgroundImage = `linear-gradient(rgba(20,10,10,0.62), rgba(20,10,10,0.82)), url('${ruta}')`;
+                cardDet.classList.add('con-foto-fondo');
+            });
+        }
+
+        async function guardarFotoCompModal() {
+            const comp = refComponenteActual();
+            if (!_fotoBiciFile || !comp) return;
+            const fileToUpload = _fotoBiciFile;
+            const state = { ..._fotoBiciCropState };
+            // Medidas del recorte: hay que leerlas antes de cerrar el modal (oculto, miden 0)
+            const cont = document.getElementById('foto-bici-crop-cont');
+            const cw = (cont && cont.offsetWidth) || 390, ch = (cont && cont.offsetHeight) || 260;
+            cerrarModalFotoBici();
+            mostrarNotificacion('Subiendo foto...', 'exito');
+            try {
+                const img = new Image();
+                const urlObj = URL.createObjectURL(fileToUpload);
+                img.src = urlObj;
+                await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+
+                const scaleRatio = img.naturalWidth / (cw * state.scale);
+                const outW = 720, outH = Math.round(720 * ch / cw);
+                const canvas = document.createElement('canvas');
+                canvas.width = outW; canvas.height = outH;
+                canvas.getContext('2d').drawImage(img, (-state.x) * scaleRatio, (-state.y) * scaleRatio, cw * scaleRatio, ch * scaleRatio, 0, 0, outW, outH);
+                URL.revokeObjectURL(urlObj);
+                const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.82));
+
+                const ruta = `component-photos/${usuarioActual.uid}/${comp.id}_${Date.now()}.jpg`;
+                const ref = storage.ref().child(ruta);
+                await ref.put(blob, { contentType: 'image/jpeg', cacheControl: 'public,max-age=31536000' });
+                const url = await ref.getDownloadURL();
+
+                const rutaAnterior = comp.fotoPropiaPath;
+                comp.fotoPropia = url;
+                comp.fotoPropiaPath = ruta;
+                await guardarDatosUsuario();
+                borrarFotoStorage(rutaAnterior);
+
+                componenteActual = comp;
+                refrescarFotoDetalleComp(comp);
+                cargarListaComponentesSeccion();
+                mostrarNotificacion('Foto guardada', 'exito');
+            } catch (e) {
+                console.error(e);
+                mostrarNotificacion('Error al subir la foto', 'error');
+            }
+        }
+
+        function eliminarFotoComponente() {
+            const comp = refComponenteActual();
+            if (!comp) return;
+            confirmar('¿Volver a la foto genérica?', 'Se eliminará tu foto personalizada.',
+                async () => {
+                    try {
+                        const ruta = comp.fotoPropiaPath;
+                        comp.fotoPropia = null;
+                        comp.fotoPropiaPath = null;
+                        await guardarDatosUsuario();
+                        borrarFotoStorage(ruta);
+                        componenteActual = comp;
+                        refrescarFotoDetalleComp(comp);
+                        cargarListaComponentesSeccion();
+                        mostrarNotificacion('Foto eliminada', 'exito');
+                    } catch (e) { mostrarNotificacion('Error al eliminar', 'error'); }
                 }
             );
         }
@@ -7269,7 +7403,7 @@ MyBikeGestor`
                     card.onclick = () => abrirDetalleComponente(comp);
                     const kmUso = calcularKmComponente(comp.kmInstalacion, comp.fechaInstalacion, biciActual, comp.kmAcumuladosPrevios);
                     const diasUso = comp.fechaInstalacion ? Math.floor((new Date() - new Date(comp.fechaInstalacion)) / (1000*60*60*24)) : 0;
-                    const candFoto = candidatasFotoComponente(comp.tipo, undefined, varianteFotoComp(comp));
+                    const candFoto = candidatasFotoCompConPropia(comp);
                     const fotoPieza = candFoto.length ? candFoto[0] : null;
                     card.innerHTML = `
                         <div class="card-header">
@@ -7368,14 +7502,7 @@ MyBikeGestor`
             document.getElementById('titulo-detalle-componente').textContent = comp.tipo;
 
             // Foto del componente como fondo de la tarjeta (solo si existe el archivo)
-            const cardDet = document.getElementById('detalle-comp-card');
-            cardDet.classList.remove('con-foto-fondo');
-            cardDet.style.backgroundImage = '';
-            probarFotosComponente(candidatasFotoComponente(comp.tipo, undefined, varianteFotoComp(comp)), ruta => {
-                if (componenteActual !== comp) return;
-                cardDet.style.backgroundImage = `linear-gradient(rgba(20,10,10,0.62), rgba(20,10,10,0.82)), url('${ruta}')`;
-                cardDet.classList.add('con-foto-fondo');
-            });
+            refrescarFotoDetalleComp(comp);
             document.getElementById('detalle-comp-nombre').textContent = comp.tipo;
             document.getElementById('detalle-comp-marca').innerHTML = `<strong>${comp.marca || '-'}</strong>`;
             document.getElementById('detalle-comp-modelo').textContent = comp.modelo || '-';
@@ -7791,6 +7918,8 @@ MyBikeGestor`
                         delete subpiezasOriginales['Medidor de Potencia'];
                     }
                     comp.subpiezas = subpiezasOriginales;
+                    const original = biciActual.componentesV2[seccionActual][idx];
+                    ['kmAcumuladosPrevios', 'fotoPropia', 'fotoPropiaPath'].forEach(k => { if (original[k] !== undefined) comp[k] = original[k]; });
                     biciActual.componentesV2[seccionActual][idx] = comp;
                 }
             } else {
@@ -8163,6 +8292,8 @@ MyBikeGestor`
                     fechaInstalacion: compRef.fechaInstalacion || '',
                     kmInstalacion: compRef.kmInstalacion || 0,
                     kmAcumuladosPrevios: compRef.kmAcumuladosPrevios || 0,
+                    fotoPropia: compRef.fotoPropia || null,
+                    fotoPropiaPath: compRef.fotoPropiaPath || null,
                     subpiezas: compRef.subpiezas || {},
                     seccion: seccionActual || '',
                     fechaRetiro: new Date().toISOString(),
@@ -8187,6 +8318,11 @@ MyBikeGestor`
 
             }
 
+            // La foto propia se va con la pieza vieja: al cajón, o se borra si se desecha
+            if (destinoViejo !== 'cajon') borrarFotoStorage(compRef.fotoPropiaPath);
+            compRef.fotoPropia = null;
+            compRef.fotoPropiaPath = null;
+
             // Actualizar compRef directamente (referencia al objeto en biciActual)
             compRef.marca = marca;
             compRef.modelo = modelo;
@@ -8201,6 +8337,8 @@ MyBikeGestor`
                 const piezaCajon = (biciActual.cajonPiezas || []).find(p => p.id === piezaCajonId);
                 if (piezaCajon) {
                     compRef.kmAcumuladosPrevios = kmPiezaCajon(piezaCajon);
+                    compRef.fotoPropia = piezaCajon.fotoPropia || null;
+                    compRef.fotoPropiaPath = piezaCajon.fotoPropiaPath || null;
                 }
                 biciActual.cajonPiezas = biciActual.cajonPiezas.filter(p => p.id !== piezaCajonId);
             } else {
@@ -8321,8 +8459,10 @@ MyBikeGestor`
                 '¿Eliminar componente?',
                 `¿Estás seguro de eliminar "${componenteActual.marca} ${componenteActual.modelo}"? Esta acción no se puede deshacer.`,
                 async () => {
+                    const rutaFoto = componenteActual.fotoPropiaPath;
                     biciActual.componentesV2[seccionActual] = biciActual.componentesV2[seccionActual].filter(c => c.id !== componenteActual.id);
                     await guardarDatosUsuario();
+                    borrarFotoStorage(rutaFoto);
                     mostrarNotificacion('Componente eliminado', 'info');
                     cargarListaComponentesSeccion();   // refrescar la lista antes de volver a ella
                     navegar('sec-lista-componentes-seccion');
@@ -8558,10 +8698,13 @@ MyBikeGestor`
                 card.className = 'card';
                 card.innerHTML = `
                     <div class="card-header">
-                        <div>
-                            <div class="card-title nombre-comp">${pieza.tipo}</div>
-                            <div class="card-subtitle marca-modelo"><strong>${pieza.marca}</strong> <span>${pieza.modelo || ''}</span></div>
-                            <div class="text-muted" style="font-size:0.75em; margin-top:3px;">${pieza.seccion ? `${pieza.seccion} · ` : ''}${pieza.manual ? `Añadida: ${formatearFecha(pieza.fechaEntrada)}` : `Retirada: ${formatearFecha(pieza.fechaRetiro)}`}</div>
+                        <div class="comp-fila">
+                            ${pieza.fotoPropia ? `<img class="comp-thumb" src="${pieza.fotoPropia}" alt="" loading="lazy" onerror="this.remove()">` : ''}
+                            <div>
+                                <div class="card-title nombre-comp">${pieza.tipo}</div>
+                                <div class="card-subtitle marca-modelo"><strong>${pieza.marca}</strong> <span>${pieza.modelo || ''}</span></div>
+                                <div class="text-muted" style="font-size:0.75em; margin-top:3px;">${pieza.seccion ? `${pieza.seccion} · ` : ''}${pieza.manual ? `Añadida: ${formatearFecha(pieza.fechaEntrada)}` : `Retirada: ${formatearFecha(pieza.fechaRetiro)}`}</div>
+                            </div>
                         </div>
                         <span class="badge" style="background:#383838;color:#B0A0A0;"><i class="ti ti-package"></i></span>
                     </div>
@@ -8650,8 +8793,10 @@ MyBikeGestor`
                 '¿Eliminar definitivamente?',
                 '¿Estás seguro? Esta acción no se puede deshacer.',
                 async () => {
+                    const piezaBorrada = (biciActual.cajonPiezas || []).find(p => p.id === piezaId);
                     biciActual.cajonPiezas = biciActual.cajonPiezas.filter(p => p.id !== piezaId);
                     await guardarDatosUsuario();
+                    if (piezaBorrada) borrarFotoStorage(piezaBorrada.fotoPropiaPath);
                     cargarCajonPiezas();
                     actualizarBotonCajon();
                     mostrarNotificacion('Pieza eliminada', 'info');
