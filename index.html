@@ -5476,7 +5476,7 @@ MyBikeGestor`
             const btnQuitarCrop = document.getElementById('btn-foto-crop-quitar');
             if (btnQuitarCrop) btnQuitarCrop.style.display = _fotoCropDestino === 'comp' ? 'none' : '';
             const state = _fotoBiciCropState;
-            state.x = 0; state.y = 0; state.scale = 1;
+            state.x = 0; state.y = 0; state.scale = 1; state.centrar = true; state.pinchD = 0;
 
             const modal = document.getElementById('modal-foto-bici');
             const img = document.getElementById('foto-bici-crop-img');
@@ -5485,27 +5485,65 @@ MyBikeGestor`
 
             const reader = new FileReader();
             reader.onload = e => {
-                img.src = e.target.result;
                 img.onload = () => aplicarTransformFotoBici();
+                img.src = e.target.result;
             };
             reader.readAsDataURL(file);
             modal.style.display = 'flex';
 
-            // Zoom
-            zoom.oninput = () => {
-                state.scale = parseFloat(zoom.value);
-                aplicarTransformFotoBici();
+            // Zoom con el deslizador (siempre sobre el centro del recuadro)
+            zoom.oninput = () => cambiarZoomFotoBici(parseFloat(zoom.value));
+
+            // Zoom con la rueda del ratón
+            if (contCrop) contCrop.onwheel = ev => {
+                ev.preventDefault();
+                cambiarZoomFotoBici(state.scale * (ev.deltaY < 0 ? 1.1 : 0.9));
             };
 
-            // Drag mouse
+            // Arrastrar con el ratón
             img.onmousedown = ev => { state.dragging = true; state.startX = ev.clientX - state.x; state.startY = ev.clientY - state.y; img.style.cursor = 'grabbing'; ev.preventDefault(); };
             document.onmousemove = ev => { if (!state.dragging) return; state.x = ev.clientX - state.startX; state.y = ev.clientY - state.startY; aplicarTransformFotoBici(); };
             document.onmouseup = () => { state.dragging = false; img.style.cursor = 'grab'; };
 
-            // Drag touch
-            img.ontouchstart = ev => { state.dragging = true; state.startX = ev.touches[0].clientX - state.x; state.startY = ev.touches[0].clientY - state.y; ev.preventDefault(); };
-            img.ontouchmove = ev => { if (!state.dragging) return; state.x = ev.touches[0].clientX - state.startX; state.y = ev.touches[0].clientY - state.startY; aplicarTransformFotoBici(); ev.preventDefault(); };
-            img.ontouchend = () => { state.dragging = false; };
+            // Táctil: un dedo arrastra, dos dedos hacen zoom
+            const distDedos = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+            img.ontouchstart = ev => {
+                if (ev.touches.length === 2) {
+                    state.dragging = false; state.pinchD = distDedos(ev.touches); state.pinchS = state.scale;
+                } else {
+                    state.pinchD = 0; state.dragging = true;
+                    state.startX = ev.touches[0].clientX - state.x; state.startY = ev.touches[0].clientY - state.y;
+                }
+                ev.preventDefault();
+            };
+            img.ontouchmove = ev => {
+                if (ev.touches.length === 2 && state.pinchD) {
+                    cambiarZoomFotoBici(state.pinchS * distDedos(ev.touches) / state.pinchD);
+                } else if (state.dragging && ev.touches.length === 1) {
+                    state.x = ev.touches[0].clientX - state.startX; state.y = ev.touches[0].clientY - state.startY;
+                    aplicarTransformFotoBici();
+                }
+                ev.preventDefault();
+            };
+            img.ontouchend = () => { state.dragging = false; state.pinchD = 0; };
+        }
+
+        // Zoom manteniendo fijo el punto que está en el centro del recuadro
+        function cambiarZoomFotoBici(nuevo) {
+            const img = document.getElementById('foto-bici-crop-img');
+            const zoom = document.getElementById('foto-bici-zoom');
+            const state = _fotoBiciCropState;
+            const cont = img.parentElement;
+            const cw = cont.offsetWidth, ch = cont.offsetHeight;
+            nuevo = Math.min(parseFloat(zoom.max) || 3, Math.max(1, nuevo));
+            if (!img.naturalWidth || !img.offsetWidth || !cw || !ch) { state.scale = nuevo; zoom.value = nuevo; return; }
+            const fx = (cw / 2 - state.x) / img.offsetWidth, fy = (ch / 2 - state.y) / img.offsetHeight;
+            const base = Math.max(cw / img.naturalWidth, ch / img.naturalHeight);
+            state.scale = nuevo;
+            state.x = cw / 2 - fx * img.naturalWidth * base * nuevo;
+            state.y = ch / 2 - fy * img.naturalHeight * base * nuevo;
+            zoom.value = nuevo;
+            aplicarTransformFotoBici();
         }
 
         function aplicarTransformFotoBici() {
@@ -5513,17 +5551,21 @@ MyBikeGestor`
             const state = _fotoBiciCropState;
             const container = img.parentElement;
             const cw = container.offsetWidth, ch = container.offsetHeight;
-            const iw = img.naturalWidth * state.scale, ih = img.naturalHeight * state.scale;
-            const scaledW = cw * state.scale, scaledH = (img.naturalHeight / img.naturalWidth) * scaledW;
-            img.style.width = scaledW + 'px';
-            img.style.height = 'auto';
-            // Limitar drag para que no salga del contenedor
-            const maxX = 0, minX = cw - scaledW;
-            const maxY = 0, minY = ch - (img.offsetHeight || ch);
-            state.x = Math.min(maxX, Math.max(minX, state.x));
-            state.y = Math.min(maxY, Math.max(minY, state.y));
+            if (!img.naturalWidth || !cw || !ch) return;
+            // Tamaño de partida: la foto cubre todo el recuadro (como "cover"); el zoom crece desde ahí
+            const base = Math.max(cw / img.naturalWidth, ch / img.naturalHeight);
+            const w = img.naturalWidth * base * state.scale, h = img.naturalHeight * base * state.scale;
+            img.style.maxWidth = 'none';
+            img.style.width = w + 'px';
+            img.style.height = h + 'px';
+            if (state.centrar) { state.x = (cw - w) / 2; state.y = (ch - h) / 2; state.centrar = false; }
+            // Limitar el arrastre para que la foto no deje huecos en el recuadro
+            state.x = Math.min(0, Math.max(cw - w, state.x));
+            state.y = Math.min(0, Math.max(ch - h, state.y));
             img.style.left = state.x + 'px';
             img.style.top = state.y + 'px';
+            // Medidas del recorte (se usan al guardar, cuando el modal ya está oculto)
+            state.dispW = w; state.cw = cw; state.ch = ch;
         }
 
         async function guardarFotoBiciModal() {
@@ -5538,10 +5580,8 @@ MyBikeGestor`
                 img.src = URL.createObjectURL(fileToUpload);
                 await new Promise(r => img.onload = r);
 
-                const container = document.getElementById('foto-bici-crop-img').parentElement;
-                const cw = container.offsetWidth || 390, ch = 200;
-                const displayW = cw * state.scale;
-                const scaleRatio = img.naturalWidth / displayW;
+                const cw = state.cw || 390, ch = state.ch || 200;
+                const scaleRatio = img.naturalWidth / (state.dispW || cw * state.scale);
 
                 const canvas = document.createElement('canvas');
                 canvas.width = 780; canvas.height = 400;
@@ -5655,8 +5695,7 @@ MyBikeGestor`
             const fileToUpload = _fotoBiciFile;
             const state = { ..._fotoBiciCropState };
             // Medidas del recorte: hay que leerlas antes de cerrar el modal (oculto, miden 0)
-            const cont = document.getElementById('foto-bici-crop-cont');
-            const cw = (cont && cont.offsetWidth) || 390, ch = (cont && cont.offsetHeight) || 260;
+            const cw = state.cw || 390, ch = state.ch || 260;
             cerrarModalFotoBici();
             mostrarNotificacion('Subiendo foto...', 'exito');
             try {
@@ -5665,7 +5704,7 @@ MyBikeGestor`
                 img.src = urlObj;
                 await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
 
-                const scaleRatio = img.naturalWidth / (cw * state.scale);
+                const scaleRatio = img.naturalWidth / (state.dispW || cw * state.scale);
                 const outW = 720, outH = Math.round(720 * ch / cw);
                 const canvas = document.createElement('canvas');
                 canvas.width = outW; canvas.height = outH;
